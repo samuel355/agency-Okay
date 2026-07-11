@@ -1,0 +1,608 @@
+// LuxeEstate Africa — Real Estate Platform
+// Prisma schema: relational model for a corporate real estate agency
+// covering public listings, dashboards (customer/agent/admin), and CMS content.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  AGENT
+  ADMIN
+}
+
+enum ListingStatus {
+  AVAILABLE
+  RESERVED
+  UNDER_OFFER
+  SOLD
+  OFF_MARKET
+  ARCHIVED
+}
+
+enum ListingType {
+  SALE
+  RENT
+  LEASE
+}
+
+enum PropertyType {
+  DETACHED_HOUSE
+  SEMI_DETACHED_HOUSE
+  TOWNHOUSE
+  APARTMENT
+  VILLA
+  PENTHOUSE
+  OFFICE
+  RETAIL
+  WAREHOUSE
+  COMMERCIAL_BUILDING
+}
+
+enum FurnishingStatus {
+  FURNISHED
+  SEMI_FURNISHED
+  UNFURNISHED
+}
+
+enum ZoningType {
+  RESIDENTIAL
+  COMMERCIAL
+  AGRICULTURAL
+  INDUSTRIAL
+  MIXED_USE
+  INSTITUTIONAL
+}
+
+enum DocumentationStatus {
+  REGISTERED_TITLE
+  INDENTURE
+  LEASEHOLD
+  FAMILY_LAND
+  PENDING_REGISTRATION
+  LITIGATION_FREE
+}
+
+enum EnquiryType {
+  GENERAL
+  PROPERTY
+  LAND
+  SERVICE
+  CAREER
+}
+
+enum EnquiryStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum CareerType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum CareerStatus {
+  OPEN
+  CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// Identity & RBAC
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  avatarUrl    String?
+  role         Role     @default(CUSTOMER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  agent         Agent?
+  favorites     Favorite[]
+  comparisons   ComparisonItem[]
+  enquiries     Enquiry[]
+  appointments  Appointment[]
+
+  @@index([role])
+}
+
+model Agent {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  bio              String
+  licenseNumber    String?
+  yearsExperience  Int      @default(0)
+  specializations  String[]
+  languages        String[]
+  whatsapp         String?
+  ratingAverage    Float    @default(0)
+  dealsClosed      Int      @default(0)
+  isFeatured       Boolean  @default(false)
+  officeLocationId String?
+  officeLocation   Location? @relation(fields: [officeLocationId], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  properties    Property[]
+  lands         Land[]
+  teamMember    TeamMember?
+  enquiries     Enquiry[]        @relation("AssignedAgentEnquiries")
+  appointments  Appointment[]
+
+  @@index([officeLocationId])
+}
+
+// ---------------------------------------------------------------------------
+// Taxonomy
+// ---------------------------------------------------------------------------
+
+model Location {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  city        String
+  region      String
+  country     String   @default("Ghana")
+  lat         Float
+  lng         Float
+  description String?
+  heroImage   String?
+  isFeatured  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  properties Property[]
+  lands      Land[]
+  agents     Agent[]
+
+  @@index([city])
+}
+
+model Amenity {
+  id       String @id @default(cuid())
+  slug     String @unique
+  name     String
+  icon     String
+  category String
+
+  properties Property[] @relation("PropertyAmenities")
+  lands      Land[]     @relation("LandAmenities")
+}
+
+// ---------------------------------------------------------------------------
+// Listings
+// ---------------------------------------------------------------------------
+
+model ListingImage {
+  id         String   @id @default(cuid())
+  url        String
+  alt        String
+  sortOrder  Int      @default(0)
+  isCover    Boolean  @default(false)
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  landId     String?
+  land       Land?     @relation(fields: [landId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+
+  @@index([propertyId])
+  @@index([landId])
+}
+
+model Property {
+  id                 String            @id @default(cuid())
+  slug               String            @unique
+  title              String
+  description        String
+  listingType        ListingType       @default(SALE)
+  propertyType       PropertyType
+  status             ListingStatus     @default(AVAILABLE)
+  price              Decimal           @db.Decimal(14, 2)
+  currency           String            @default("GHS")
+  bedrooms           Int?
+  bathrooms          Int?
+  parkingSpaces      Int?
+  floorAreaSqm       Float?
+  landSizeSqm        Float?
+  yearBuilt          Int?
+  furnishingStatus   FurnishingStatus?
+  floorPlanUrl       String?
+  videoUrl           String?
+  virtualTourUrl     String?
+  address            String
+  lat                Float
+  lng                Float
+  nearbyLandmarks    String[]
+  isFeatured         Boolean           @default(false)
+  viewsCount         Int               @default(0)
+  locationId         String
+  location           Location          @relation(fields: [locationId], references: [id])
+  agentId            String?
+  agent              Agent?            @relation(fields: [agentId], references: [id])
+  publishedAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  amenities    Amenity[]        @relation("PropertyAmenities")
+  images       ListingImage[]
+  favorites    Favorite[]
+  enquiries    Enquiry[]
+  appointments Appointment[]
+  comparisons  ComparisonItem[]
+
+  @@index([status])
+  @@index([propertyType])
+  @@index([locationId])
+  @@index([agentId])
+  @@index([isFeatured])
+}
+
+model PolygonPoint {
+  id       String @id @default(cuid())
+  landId   String
+  land     Land   @relation(fields: [landId], references: [id], onDelete: Cascade)
+  sequence Int
+  lat      Float
+  lng      Float
+
+  @@index([landId])
+  @@unique([landId, sequence])
+}
+
+model Land {
+  id                  String              @id @default(cuid())
+  slug                String              @unique
+  title               String
+  description         String
+  zoningType          ZoningType
+  status              ListingStatus       @default(AVAILABLE)
+  price               Decimal             @db.Decimal(14, 2)
+  currency            String              @default("GHS")
+  sizeAcres           Float?
+  sizeSqm             Float?
+  plotDimensions      String?
+  documentationStatus DocumentationStatus
+  address             String
+  lat                 Float
+  lng                 Float
+  nearbyLandmarks     String[]
+  isFeatured          Boolean             @default(false)
+  viewsCount          Int                 @default(0)
+  locationId          String
+  location            Location            @relation(fields: [locationId], references: [id])
+  agentId             String?
+  agent               Agent?              @relation(fields: [agentId], references: [id])
+  publishedAt         DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  amenities      Amenity[]        @relation("LandAmenities")
+  images         ListingImage[]
+  polygonPoints  PolygonPoint[]
+  favorites      Favorite[]
+  enquiries      Enquiry[]
+  appointments   Appointment[]
+  comparisons    ComparisonItem[]
+
+  @@index([status])
+  @@index([zoningType])
+  @@index([locationId])
+  @@index([agentId])
+  @@index([isFeatured])
+}
+
+// ---------------------------------------------------------------------------
+// Customer interactions
+// ---------------------------------------------------------------------------
+
+model Favorite {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  landId     String?
+  land       Land?     @relation(fields: [landId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, propertyId])
+  @@unique([userId, landId])
+  @@index([userId])
+}
+
+model ComparisonItem {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  landId     String?
+  land       Land?     @relation(fields: [landId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, propertyId])
+  @@unique([userId, landId])
+  @@index([userId])
+}
+
+model Enquiry {
+  id              String        @id @default(cuid())
+  name            String
+  email           String
+  phone           String?
+  subject         String
+  message         String
+  type            EnquiryType   @default(GENERAL)
+  status          EnquiryStatus @default(NEW)
+  source          String        @default("contact_form")
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+  propertyId      String?
+  property        Property?     @relation(fields: [propertyId], references: [id])
+  landId          String?
+  land            Land?         @relation(fields: [landId], references: [id])
+  serviceId       String?
+  service         Service?      @relation(fields: [serviceId], references: [id])
+  assignedAgentId String?
+  assignedAgent   Agent?        @relation("AssignedAgentEnquiries", fields: [assignedAgentId], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([status])
+  @@index([type])
+  @@index([assignedAgentId])
+}
+
+model Appointment {
+  id            String            @id @default(cuid())
+  userId        String?
+  user          User?             @relation(fields: [userId], references: [id])
+  agentId       String
+  agent         Agent             @relation(fields: [agentId], references: [id])
+  propertyId    String?
+  property      Property?         @relation(fields: [propertyId], references: [id])
+  landId        String?
+  land          Land?             @relation(fields: [landId], references: [id])
+  contactName   String
+  contactEmail  String
+  contactPhone  String?
+  scheduledAt   DateTime
+  status        AppointmentStatus @default(PENDING)
+  notes         String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([agentId])
+  @@index([status])
+  @@index([scheduledAt])
+}
+
+// ---------------------------------------------------------------------------
+// Corporate content
+// ---------------------------------------------------------------------------
+
+model Service {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  headline    String
+  icon        String
+  overview    String
+  benefits    String[]
+  process     Json
+  categories  String[]
+  isFeatured  Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  faqs      Faq[]
+  enquiries Enquiry[]
+
+  related   Service[] @relation("RelatedServices")
+  relatedBy Service[] @relation("RelatedServices")
+}
+
+model TeamMember {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  role            String
+  department      String
+  bio             String
+  qualifications  String[]
+  specializations String[]
+  yearsExperience Int?
+  email           String?
+  phone           String?
+  photoUrl        String
+  linkedinUrl     String?
+  twitterUrl      String?
+  isLeadership    Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  agentId         String?  @unique
+  agent           Agent?   @relation(fields: [agentId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Testimonial {
+  id           String   @id @default(cuid())
+  authorName   String
+  authorRole   String?
+  authorImage  String?
+  quote        String
+  rating       Int      @default(5)
+  isFeatured   Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model Article {
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  title           String
+  excerpt         String
+  content         String
+  coverImage      String
+  category        String
+  tags            String[]
+  authorName      String
+  authorImage     String?
+  status          ArticleStatus @default(PUBLISHED)
+  seoTitle        String?
+  seoDescription  String?
+  viewsCount      Int           @default(0)
+  publishedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([status])
+  @@index([category])
+}
+
+model Faq {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  category  String   @default("general")
+  sortOrder Int      @default(0)
+  serviceId String?
+  service   Service? @relation(fields: [serviceId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([category])
+  @@index([serviceId])
+}
+
+model Partner {
+  id        String   @id @default(cuid())
+  name      String
+  logoUrl   String
+  websiteUrl String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+model Career {
+  id               String       @id @default(cuid())
+  slug             String       @unique
+  title            String
+  department       String
+  type             CareerType   @default(FULL_TIME)
+  location         String
+  description      String
+  responsibilities String[]
+  requirements     String[]
+  status           CareerStatus @default(OPEN)
+  postedAt         DateTime     @default(now())
+  closingDate      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  applications CareerApplication[]
+
+  @@index([status])
+}
+
+model CareerApplication {
+  id              String   @id @default(cuid())
+  careerId        String
+  career          Career   @relation(fields: [careerId], references: [id], onDelete: Cascade)
+  applicantName   String
+  email           String
+  phone           String?
+  resumeUrl       String
+  coverLetter     String?
+  createdAt       DateTime @default(now())
+
+  @@index([careerId])
+}
+
+model NewsletterSubscriber {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  isActive     Boolean  @default(true)
+  subscribedAt DateTime @default(now())
+}
+
+model OfficeLocation {
+  id               String   @id @default(cuid())
+  name             String
+  addressLine      String
+  city             String
+  country          String   @default("Ghana")
+  phone            String
+  email            String
+  lat              Float
+  lng              Float
+  isHeadquarters   Boolean  @default(false)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+}
+
+model DepartmentContact {
+  id          String   @id @default(cuid())
+  department  String
+  email       String
+  phone       String
+  description String?
+  sortOrder   Int      @default(0)
+}
+
+model SiteSetting {
+  id               String   @id @default("singleton")
+  companyName      String   @default("LuxeEstate Africa")
+  tagline          String   @default("Where Dreams Find Their Address")
+  logoUrl          String?
+  email            String
+  phone            String
+  whatsapp         String?
+  addressLine      String
+  city             String
+  country          String   @default("Ghana")
+  businessHours    Json
+  facebookUrl      String?
+  twitterUrl       String?
+  instagramUrl     String?
+  linkedinUrl      String?
+  youtubeUrl       String?
+  heroHeadline     String?
+  heroSubtext      String?
+  googleMapsEmbedUrl String?
+  stats            Json
+  updatedAt        DateTime @updatedAt
+}
